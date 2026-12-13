@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "blender-modal-mcp"
+version = "0.1.0"
+description = "FastMCP server for distributed Blender cloud rendering on Modal GPUs/CPUs with FFmpeg video assembly."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "thejhonmol" }]
+requires-python = ">=3.11"
+keywords = [
+  "blender",
+  "modal",
+  "mcp",
+  "model-context-protocol",
+  "render-farm",
+  "gpu",
+  "cycles",
+  "eevee",
+  "ffmpeg",
+]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Developers",
+  "Intended Audience :: End Users/Desktop",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Multimedia :: Graphics :: 3D Rendering",
+]
+dependencies = [
+  "mcp>=1.26.0,<2",
+  "modal>=1.0.0,<2",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.0,<9",
+  "pytest-asyncio>=0.25.0,<1",
+]
+
+[project.scripts]
+blender-modal-mcp = "blender_modal_mcp.server:main"
+
+[project.urls]
+Homepage = "https://github.com/thejhonmol/blender-modal-mcp"
+Repository = "https://github.com/thejhonmol/blender-modal-mcp"
+Issues = "https://github.com/thejhonmol/blender-modal-mcp/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
