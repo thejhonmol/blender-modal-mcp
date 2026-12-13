@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 from pathlib import Path
 import re
@@ -71,3 +73,25 @@ async def test_stdio_handshake_module_and_console_script(tmp_path: Path) -> None
                 tools_res = await session.list_tools()
                 names = {t.name for t in tools_res.tools}
                 assert names == EXPECTED_TOOLS
+
+
+async def test_stdio_check_environment_completes_without_deadlock(tmp_path: Path) -> None:
+    project_root = Path(__file__).resolve().parents[1]
+    env = os.environ.copy()
+    env["BLENDER_MODAL_STATE_DIR"] = str(tmp_path / "state")
+    env["MODAL_CONFIG_PATH"] = str(tmp_path / "nonexistent_modal.toml")
+    env["PYTHONUTF8"] = "1"
+
+    params = StdioServerParameters(
+        command=sys.executable,
+        args=["-m", "blender_modal_mcp.server", "--transport", "stdio"],
+        cwd=str(project_root),
+        env=env,
+    )
+    async with stdio_client(params) as (read, write):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            res = await asyncio.wait_for(session.call_tool("check_environment", {}), timeout=15.0)
+            payload = json.loads(res.content[0].text)
+            assert payload["default_gpu"] == "L4"
+            assert "L4" in payload["supported_gpus"]

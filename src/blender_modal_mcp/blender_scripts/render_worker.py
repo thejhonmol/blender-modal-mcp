@@ -129,8 +129,21 @@ def main() -> None:
         scene.render.resolution_percentage = int(cfg["resolution_percentage"])
     if cfg.get("transparent_bg") is not None:
         scene.render.film_transparent = bool(cfg["transparent_bg"])
-    if cfg.get("file_format"):
-        scene.render.image_settings.file_format = str(cfg["file_format"]).upper()
+    img_settings = scene.render.image_settings
+    requested_fmt = str(cfg["file_format"]).upper() if cfg.get("file_format") else None
+    if requested_fmt:
+        if hasattr(img_settings, "media_type"):
+            if requested_fmt == "OPEN_EXR_MULTILAYER":
+                img_settings.media_type = "MULTI_LAYER_IMAGE"
+            elif requested_fmt == "FFMPEG":
+                img_settings.media_type = "VIDEO"
+            else:
+                img_settings.media_type = "IMAGE"
+        img_settings.file_format = requested_fmt
+    elif getattr(img_settings, "media_type", None) == "VIDEO" or img_settings.file_format == "FFMPEG":
+        if hasattr(img_settings, "media_type"):
+            img_settings.media_type = "IMAGE"
+        img_settings.file_format = "PNG"
 
     active_engine = scene.render.engine
     active_backend = "RASTERIZER"

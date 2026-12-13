@@ -45,15 +45,27 @@ class BlenderModalClient:
             ) from exc
         return modal, modal_exc
 
-    @staticmethod
-    def _subprocess_env(extra: dict[str, str] | None = None) -> dict[str, str]:
-        env = os.environ.copy()
-        env["PYTHONIOENCODING"] = "utf-8"
-        env["PYTHONUTF8"] = "1"
-        env["TERM"] = "dumb"
-        if extra:
-            env.update(extra)
-        return env
+    @classmethod
+    def _run_subprocess(
+        cls,
+        cmd: list[str],
+        *,
+        extra_env: dict[str, str] | None = None,
+        timeout: int | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        kwargs: dict[str, Any] = {
+            "stdin": subprocess.DEVNULL,
+            "capture_output": True,
+            "text": True,
+            "encoding": "utf-8",
+            "errors": "replace",
+            "env": cls._subprocess_env(extra_env),
+            "check": False,
+            "timeout": timeout,
+        }
+        if sys.platform == "win32":
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        return subprocess.run(cmd, **kwargs)
 
     def _get_volume(self, *, create_if_missing: bool = True) -> Any:
         modal, _ = self._import_modal()
@@ -129,13 +141,7 @@ class BlenderModalClient:
             "--",
             str(packed_path),
         ]
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            env=self._subprocess_env(),
-            check=False,
-        )
+        proc = self._run_subprocess(cmd, timeout=300)
         if proc.returncode != 0 or not packed_path.is_file():
             raise RuntimeError(
                 f"auto_pack failed with local Blender (exit code {proc.returncode}):\n"
@@ -217,19 +223,15 @@ class BlenderModalClient:
         authenticated = False
         auth_error: str | None = None
         try:
-            proc = subprocess.run(
-                [sys.executable, "-m", "modal", "profile", "current"],
-                capture_output=True,
-                text=True,
-                env=self._subprocess_env(),
-                timeout=15,
-                check=False,
-            )
-            if proc.returncode == 0 and proc.stdout.strip():
-                modal_profile = proc.stdout.strip().splitlines()[-1].strip()
+            self._import_modal()
+            import modal.config as modal_config
+
+            modal_profile = getattr(modal_config, "_profile", None)
+            has_token = bool(modal_config.config.get("token_id") and modal_config.config.get("token_secret"))
+            if has_token:
                 authenticated = True
             else:
-                auth_error = (proc.stderr or proc.stdout).strip() or f"Exit code {proc.returncode}"
+                auth_error = "Modal credentials not configured (run 'modal token new')."
         except Exception as exc:
             auth_error = str(exc)
 
@@ -255,14 +257,7 @@ class BlenderModalClient:
         local_blender_version: str | None = None
         if local_blender and local_blender.is_file():
             try:
-                proc = subprocess.run(
-                    [str(local_blender), "--version"],
-                    capture_output=True,
-                    text=True,
-                    env=self._subprocess_env(),
-                    timeout=10,
-                    check=False,
-                )
+                proc = self._run_subprocess([str(local_blender), "--version"], timeout=10)
                 if proc.returncode == 0 and proc.stdout.strip():
                     local_blender_version = proc.stdout.strip().splitlines()[0].strip()
             except Exception:
@@ -295,21 +290,13 @@ class BlenderModalClient:
     ) -> dict[str, Any]:
         target_version = (blender_version or self.settings.blender_version).strip()
         target_app = (app_name or self.settings.app_name).strip()
-        env = self._subprocess_env(
-            {
-                "BLENDER_MODAL_VERSION": target_version,
-                "BLENDER_MODAL_APP_NAME": target_app,
-                "BLENDER_MODAL_VOLUME_NAME": self.settings.volume_name,
-            }
-        )
+        extra_env = {
+            "BLENDER_MODAL_VERSION": target_version,
+            "BLENDER_MODAL_APP_NAME": target_app,
+            "BLENDER_MODAL_VOLUME_NAME": self.settings.volume_name,
+        }
         cmd = [sys.executable, "-m", "modal", "deploy", str(self.settings.modal_app_path)]
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-            env=env,
-            check=False,
-        )
+        proc = self._run_subprocess(cmd, extra_env=extra_env)
         output = "\n".join(part for part in (proc.stdout, proc.stderr) if part).strip()
         return {
             "deployed": proc.returncode == 0,
@@ -338,6 +325,8 @@ class BlenderModalClient:
                 cmd = [
                     str(local_blender),
                     "-b",
+                    "--factory-startup",
+                    "--disable-depsgraph-on-file-load",
                     str(resolved_blend),
                     "--python-exit-code",
                     "1",
@@ -349,13 +338,7 @@ class BlenderModalClient:
                 ]
                 if scene_name:
                     cmd.extend(["--scene", scene_name])
-                proc = subprocess.run(
-                    cmd,
-                    capture_output=True,
-                    text=True,
-                    env=self._subprocess_env(),
-                    check=False,
-                )
+                proc = self._run_subprocess(cmd, timeout=120)
                 if proc.returncode != 0 or not result_json.is_file():
                     raise RuntimeError(
                         f"Failed to inspect '{resolved_blend}' locally (exit code {proc.returncode}):\n"

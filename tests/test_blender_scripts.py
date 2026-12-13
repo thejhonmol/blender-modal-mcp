@@ -65,6 +65,9 @@ def test_real_blender_inspect_and_render_worker(tmp_path: Path) -> None:
         "s.render.resolution_x = 64; s.render.resolution_y = 64; s.render.resolution_percentage = 100; "
         "s.render.engine = 'CYCLES'; s.cycles.samples = 4; s.cycles.use_denoising = True; "
         "s.cycles.denoiser = 'OPTIX'; "
+        "img = s.render.image_settings; "
+        "setattr(img, 'media_type', 'VIDEO') if hasattr(img, 'media_type') else None; "
+        "img.file_format = 'FFMPEG'; "
         "bpy.ops.wm.save_as_mainfile(filepath=out)"
     )
     create_proc = subprocess.run(
